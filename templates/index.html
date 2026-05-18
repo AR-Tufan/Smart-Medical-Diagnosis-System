@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Medical Expert System</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link href="/static/css/style.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-content">
+        <div class="logo-section">
+          <i class="fas fa-heartbeat"></i>
+          <h1>AI Medical Expert System</h1>
+        </div>
+        <p class="subtitle">Intelligent Disease Diagnosis using AI & Probabilistic Reasoning</p>
+      </div>
+    </header>
+
+    <div class="main-content">
+      <!-- Left Panel: Symptoms Selector -->
+      <div class="symptoms-panel">
+        <h2><i class="fas fa-list-check"></i> Select Symptoms</h2>
+        <p class="panel-desc">Click on symptoms to select or deselect them</p>
+        
+        <div class="symptoms-grid">
+          <!-- Common Symptoms -->
+          <div class="symptom-badge" data-symptom="fever">
+            <i class="fas fa-fire"></i>
+            <span>Fever</span>
+          </div>
+          <div class="symptom-badge" data-symptom="cough">
+            <i class="fas fa-wind"></i>
+            <span>Cough</span>
+          </div>
+          <div class="symptom-badge" data-symptom="fatigue">
+            <i class="fas fa-battery-quarter"></i>
+            <span>Fatigue</span>
+          </div>
+          <div class="symptom-badge" data-symptom="sneezing">
+            <i class="fas fa-face-grin-squint-tears"></i>
+            <span>Sneezing</span>
+          </div>
+          <div class="symptom-badge" data-symptom="runny_nose">
+            <i class="fas fa-face-tired"></i>
+            <span>Runny Nose</span>
+          </div>
+          <div class="symptom-badge" data-symptom="chest_pain">
+            <i class="fas fa-heart"></i>
+            <span>Chest Pain</span>
+          </div>
+          <div class="symptom-badge" data-symptom="shortness_of_breath">
+            <i class="fas fa-lungs"></i>
+            <span>Shortness of Breath</span>
+          </div>
+          <div class="symptom-badge" data-symptom="thirst">
+            <i class="fas fa-water"></i>
+            <span>Excessive Thirst</span>
+          </div>
+          <div class="symptom-badge" data-symptom="frequent_urination">
+            <i class="fas fa-droplet"></i>
+            <span>Frequent Urination</span>
+          </div>
+        </div>
+
+        <div class="selected-symptoms">
+          <h4>Selected: <span id="symptom-count">0</span></h4>
+          <div id="selected-list"></div>
+        </div>
+
+        <button id="predictBtn" class="predict-btn">
+          <i class="fas fa-stethoscope"></i> Diagnose Now
+        </button>
+      </div>
+
+      <!-- Right Panel: Results -->
+      <div class="results-panel">
+        <h2><i class="fas fa-chart-pie"></i> Diagnosis Results</h2>
+        
+        <div id="results-container" class="results-container">
+          <div class="empty-state">
+            <i class="fas fa-inbox"></i>
+            <p>Select symptoms and click "Diagnose Now" to see results</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let selectedSymptoms = new Set();
+    const symptomElements = document.querySelectorAll('.symptom-badge');
+    const predictBtn = document.getElementById('predictBtn');
+    const resultsContainer = document.getElementById('results-container');
+
+    // Toggle symptom selection
+    symptomElements.forEach(el => {
+      el.addEventListener('click', function() {
+        const symptom = this.getAttribute('data-symptom');
+        if (selectedSymptoms.has(symptom)) {
+          selectedSymptoms.delete(symptom);
+          this.classList.remove('active');
+        } else {
+          selectedSymptoms.add(symptom);
+          this.classList.add('active');
+        }
+        updateSelectedList();
+      });
+    });
+
+    function updateSelectedList() {
+      const count = selectedSymptoms.size;
+      document.getElementById('symptom-count').textContent = count;
+      
+      const list = document.getElementById('selected-list');
+      if (count === 0) {
+        list.innerHTML = '';
+      } else {
+        list.innerHTML = Array.from(selectedSymptoms)
+          .map(s => `<span class="badge-selected">${s.replace(/_/g, ' ')}</span>`)
+          .join('');
+      }
+    }
+
+    // Predict on button click
+    predictBtn.addEventListener('click', async () => {
+      if (selectedSymptoms.size === 0) {
+        alert('Please select at least one symptom');
+        return;
+      }
+
+      predictBtn.disabled = true;
+      predictBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+
+      try {
+        const res = await fetch('/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ symptoms: Array.from(selectedSymptoms) })
+        });
+        const data = await res.json();
+        displayResults(data);
+      } catch (err) {
+        resultsContainer.innerHTML = `<div class="alert alert-danger">Error: ${err.message}</div>`;
+      } finally {
+        predictBtn.disabled = false;
+        predictBtn.innerHTML = '<i class="fas fa-stethoscope"></i> Diagnose Now';
+      }
+    });
+
+    function displayResults(data) {
+      // Extract Bayesian results
+      const bayes = data.bayes || {};
+      const maxDisease = Object.keys(bayes).reduce((a, b) => bayes[a] > bayes[b] ? a : b, '');
+      const maxProb = (bayes[maxDisease] * 100).toFixed(2);
+
+      // Prepare chart data
+      const labels = Object.keys(bayes).map(d => d.replace(/_/g, ' '));
+      const values = Object.values(bayes);
+      const colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A'];
+
+      // Build results HTML
+      let html = `
+        <div class="results-content">
+          <div class="chart-container">
+            <canvas id="bayesChart"></canvas>
+          </div>
+          
+          <div class="max-disease-box">
+            <h3><i class="fas fa-check-circle"></i> Most Likely Diagnosis</h3>
+            <div class="disease-name">${maxDisease.replace(/_/g, ' ').toUpperCase()}</div>
+            <div class="disease-probability">
+              <span class="prob-value">${maxProb}%</span>
+              <span class="prob-label">Confidence</span>
+            </div>
+          </div>
+
+          <div class="other-results">
+            <h4>Other Insights</h4>
+            <div class="rule-based">
+              <h5>Rule-Based System:</h5>
+              ${data.rules && data.rules.length > 0 ? 
+                `<ul>${data.rules.map(r => `<li><strong>${r.disease.replace(/_/g, ' ')}</strong>: ${(r.confidence*100).toFixed(0)}%</li>`).join('')}</ul>` 
+                : '<p>No rules matched</p>'}
+            </div>
+
+            ${data.ml ? `
+              <div class="ml-results">
+                <h5>Machine Learning Models:</h5>
+                <ul>
+                  ${Object.entries(data.ml).map(([model, result]) => 
+                    `<li><strong>${model}:</strong> ${result.prediction || result.error}</li>`
+                  ).join('')}
+                </ul>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+
+      resultsContainer.innerHTML = html;
+
+      // Create pie chart
+      setTimeout(() => {
+        const ctx = document.getElementById('bayesChart')?.getContext('2d');
+        if (ctx) {
+          new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+              labels: labels,
+              datasets: [{
+                data: values,
+                backgroundColor: colors,
+                borderColor: '#fff',
+                borderWidth: 2
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: true,
+              plugins: {
+                legend: {
+                  position: 'bottom',
+                  labels: { padding: 15, font: { size: 12 } }
+                }
+              }
+            }
+          });
+        }
+      }, 100);
+    }
+  </script>
+</body>
+</html>
